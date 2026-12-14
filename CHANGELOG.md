@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.3-dsh.0 (standalone DSH prerelease)
+
+- Register Codex delegation and review through the Agent scope's Cordis service lookup.
+  Synchronize existing Agents and preset changes, roll back partial registrations and release both tools on unload.
+- Use the current DSH working directory after worktree changes. Validate with the real DSH 0.3.0-rc.1 PTC registry.
+  No machine protocol changes; do not replace Flywheel’s pinned provider dependencies.
+
 ## 0.10.2 (source candidate)
 
 - Honor configured `persistent` and `session` history in the generic DSH Host provider. Each one-shot provider call starts its own named durable thread; it never implicitly resumes an earlier call. Preserve default/configured ephemeral runs, explicit tool overrides and the dedicated ephemeral review path.

@@ -20,6 +20,7 @@ function harness(t: { after(fn: () => void): void }, extra: PluginConfig = {}, m
   const command = join(cwd, 'codex.mjs'), capture = join(cwd, 'rpc.jsonl')
   copyFileSync(fileURLToPath(new URL('./fixtures/machine-server.mjs', import.meta.url)), command)
   chmodSync(command, 0o755)
+  const directory = { path: cwd }
   const registered = new Map<string, ToolDefinitionLike>()
   const listeners = new Map<string, Function>()
   const jobs: ReturnType<JobSpecLike['run']>[] = []
@@ -33,6 +34,7 @@ function harness(t: { after(fn: () => void): void }, extra: PluginConfig = {}, m
       systemPrompt: { section() { return () => {} } } } }
   const context = {
     get(name: string) {
+      if (name === 'workingDirectory') return { get: () => directory.path }
       if (name === 'flywheelProviderActivity') return { version: 1, intervalMs: 30, report(owner: unknown, event: unknown) { activity.push({ agent: owner, event }) } }
       if (name === 'jobs' && background) return { start(spec: JobSpecLike) {
         jobs.push(spec.run({ append() {}, updateProgress() {} })); return 'job-' + jobs.length
@@ -57,8 +59,19 @@ function harness(t: { after(fn: () => void): void }, extra: PluginConfig = {}, m
     assert.deepEqual(validateJsonSchemaValue(tool.output.schema, result), [])
     return result
   }
-  return { cwd, agent, registered, provider: provider!, jobs, messages, call, activity }
+  return { cwd, directory, agent, registered, provider: provider!, jobs, messages, call, activity }
 }
+
+test('default cwd follows worktree switches and does not resume across them', async t => {
+  const h = harness(t, { threadMode: 'session' })
+  await h.call()
+  const moved = realpathSync(mkdtempSync(join(tmpdir(), 'codex-worktree-')))
+  t.after(() => rmSync(moved, { recursive: true, force: true }))
+  h.directory.path = moved
+  await h.call()
+  assert.deepEqual(h.messages().filter(m => m.method === 'thread/start').map(m => m.params.cwd), [h.cwd, moved])
+  assert.equal(h.messages().some(m => m.method === 'thread/resume'), false)
+})
 
 test('real Config schema preserves absent/null inheritance and rejects invalid native settings before save', () => {
   const omitted = Config({})

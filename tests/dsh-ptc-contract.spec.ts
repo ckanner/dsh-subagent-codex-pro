@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { assertObjectJsonSchema, assertSupportedJsonSchema, validateJsonSchemaValue } from '@deepseek-ai/dsh-tools'
-import { jsonSchemaToTs, renderToolsSdk } from '@deepseek-ai/dsh-tool-executor-ptc'
+import { jsonSchemaToTs, renderToolsSdk } from '@deepseek-ai/dsh-tool-registry-ptc'
 import { createCodexTool, createCodexReviewTool } from '../src/tool.ts'
 
 test('real DSH validators and PTC SDK preserve typed native and review parameters for every plugin mode', () => {

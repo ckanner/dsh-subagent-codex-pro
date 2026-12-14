@@ -1,6 +1,6 @@
 {
   "name": "dsh-subagent-codex-pro",
-  "version": "0.10.2",
+  "version": "0.10.3-dsh.0",
   "description": "A Codex delegation tool for DeepSeek Harness that can carry a model and a reasoning effort per call.",
   "type": "module",
   "main": "lib/index.js",
@@ -59,11 +59,13 @@
   "devDependencies": {
     "@types/node": "^22.20.5",
     "typescript": "^5.9.0",
-    "@deepseek-ai/schemastery": "3.19.0",
+    "@deepseek-ai/schemastery": "3.20.0",
     "react": "18.3.1",
     "react-test-renderer": "18.3.1",
-    "@deepseek-ai/dsh-tools": "0.2.2-rc.3",
-    "@deepseek-ai/dsh-tool-executor-ptc": "0.2.2-rc.3"
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.1",
+    "@deepseek-ai/dsh-tool-registry-ptc": "0.3.0-rc.1"
   },
   "license": "MIT",
   "engines": {

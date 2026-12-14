@@ -558,6 +558,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       + `presets=${JSON.stringify(presets)}`)
   } catch (error: unknown) {
     diag(`apply: provider registration FAILED: ${String(error)}`)
+    throw error
   }
 
   /**
@@ -583,9 +584,18 @@ export function apply(ctx: Context, config: Config = {}): void {
     return allowed
   }
 
-  /** Register the delegation tool for one Agent. */
+  // Tools belong to the Agent scope, so also release them when this Host plugin unloads.
+  const registrations = new Map<AgentLike, () => void>()
+  const withdraw = (agent: AgentLike) => {
+    const dispose = registrations.get(agent)
+    registrations.delete(agent)
+    dispose?.()
+  }
+  const liveAgents = () => ctx.get('agents') as { list?(): AgentLike[]; get?(id: string): AgentLike | undefined } | undefined
   const serve = (agent: AgentLike): void => {
-    const cwd = agent.session.header.cwd
+    if (registrations.has(agent)) return
+    const currentDirectory = () => (ctx.get('workingDirectory') as { get(session: AgentLike['session']): string } | undefined)?.get(agent.session) ?? agent.session.header.cwd
+    const cwd = currentDirectory()
     if (cwd === undefined) {
       diag(`serve ${String(agent.id)}: skipped, the session has no working directory`)
       return
@@ -759,7 +769,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       // A delegation may name its own working directory; the session's is the
       // default. The path is a working directory, not a sandbox boundary: what a
       // run may touch is the permission mode's decision, not this one's.
-      let runCwd = cwd
+      let runCwd = currentDirectory() ?? cwd
       if (call.cwd !== undefined) {
         runCwd = checkedWorkdir(call.cwd)
         let stat
@@ -948,6 +958,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       }
     }
 
+    let removeMain: (() => void) | undefined
     try {
       const toolOptions: CodexToolOptions = {
         cwd,
@@ -987,33 +998,40 @@ export function apply(ctx: Context, config: Config = {}): void {
           return id
         },
       }
-      agent.ctx.tools.register(createCodexTool(toolOptions))
-      agent.ctx.tools.register(createCodexReviewTool(toolOptions))
+      // Agent scopes do not necessarily inject tools as a direct property.
+      const tools = agent.ctx.get ? agent.ctx.get('tools') : agent.ctx.tools
+      if (!tools) throw new Error('tools service is not available')
+      const main = tools.register(createCodexTool(toolOptions))
+      removeMain = main
+      const review = tools.register(createCodexReviewTool(toolOptions))
+      registrations.set(agent, () => { review(); main() })
       diag(`serve ${String(agent.id)}: subagent_codex and subagent_codex_review registered `
         + `(modelSelection=${String(selection)}, background=${String(jobs !== undefined)}, `
         + `model=${resolved.model ?? '<default>'}, via=app-server)`)
     } catch (error: unknown) {
+      removeMain?.()
       diag(`serve ${String(agent.id)} FAILED: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`)
     }
   }
 
+  ctx.effect?.(() => () => {
+    for (const agent of registrations.keys()) withdraw(agent)
+  })
+  ctx.on('agent/disposed', ({ agent }) => withdraw(agent))
+  const sync = (agent: AgentLike) => {
+    if (presetAllows(agent)) serve(agent)
+    else withdraw(agent)
+  }
   ctx.on('agent/created', ({ agent }) => {
-    if (!presetAllows(agent)) return
-    serve(agent)
+    if (agent !== undefined) sync(agent)
   })
-
-  // A new task starts on the deployment default and the picker's mode is applied
-  // afterwards, so `agent/created` alone can see the wrong composition.
   ctx.on('agent-preset/selected', (sessionId, presetId) => {
-    if (!presets.includes(presetId)) return
-    const agents = ctx.get('agents') as { get?(id: string): AgentLike | undefined } | undefined
-    const agent = agents?.get?.(String(sessionId))
-    if (agent === undefined) {
-      diag(`preset/selected ${String(sessionId)}: no live agent`)
-      return
-    }
-    serve(agent)
+    const agent = liveAgents()?.get?.(String(sessionId))
+    if (agent === undefined) return
+    if (presets.includes(presetId)) serve(agent)
+    else withdraw(agent)
   })
+  for (const agent of liveAgents()?.list?.() ?? []) sync(agent)
 }
 
 /**

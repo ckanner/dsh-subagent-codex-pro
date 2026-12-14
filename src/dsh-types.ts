@@ -103,6 +103,7 @@ export interface AgentLike {
   readonly id: string
   readonly session: { readonly header: { readonly cwd?: string } }
   readonly ctx: {
+    get?(service: 'tools'): AgentLike['ctx']['tools'] | undefined
     readonly tools: { register(definition: ToolDefinitionLike): () => void }
     readonly systemPrompt: {
       section(section: { name: string; order?: number; text: string }): () => void
@@ -158,6 +159,8 @@ export interface JobsServiceLike {
 export interface Context {
   /** Optional service lookup, as the harness itself uses it. */
   get(service: string): unknown
+  effect?(setup: () => () => void): () => void
+  on(event: 'agent/disposed', listener: (payload: { agent: AgentLike }) => void): () => void
   on(event: 'agent/created', listener: (payload: { agent: AgentLike; signal: AbortSignal }) => void): () => void
   on(event: 'agent-preset/selected', listener: (sessionId: string, presetId: string) => void): () => void
   readonly logger: {
